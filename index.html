@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Mon Globe Personnel</title>
+
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%231a6bbf'/><ellipse cx='50' cy='42' rx='12' ry='18' fill='%232d8b45' transform='rotate(-10,50,42)'/><ellipse cx='30' cy='50' rx='9' ry='20' fill='%232d8b45' transform='rotate(10,30,50)'/><ellipse cx='68' cy='38' rx='14' ry='12' fill='%232d8b45' transform='rotate(-15,68,38)'/><ellipse cx='72' cy='62' rx='8' ry='6' fill='%232d8b45'/><circle cx='50' cy='50' r='48' fill='none' stroke='%230d4a8a' stroke-width='2'/></svg>" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet.js : vraie carte interactive (OpenStreetMap) -->
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    :root {
+      --noir:       #07080d;
+      --noir-2:     #0e1018;
+      --noir-3:     #161922;
+      --gris:       #252833;
+      --gris-2:     #30334a;
+      --gris-clair: #7a7f9a;
+      --blanc:      #eeeef5;
+      --blanc-2:    #b8bace;
+      --accent:     #5b7fff;
+      --accent-glow:rgba(91,127,255,0.22);
+      --rouge:      #ff6b6b;
+      --vert:       #52e89e;
+      --rayon:      14px;
+      --ombre:      0 12px 40px rgba(0,0,0,0.65), 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--noir);
+      color: var(--blanc);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 15px;
+    }
+
+    /* ── Carte ── */
+    #map {
+      width: 100vw; height: 100vh;
+      position: absolute; top: 0; left: 0; z-index: 1;
+    }
+    .leaflet-container { background: var(--noir); }
+    .leaflet-control-zoom,
+    .leaflet-control-attribution { display: none !important; }
+
+    /* ── En-tête ── */
+    header {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 500;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px;
+      background: linear-gradient(to bottom, rgba(7,8,13,0.97) 60%, transparent);
+      pointer-events: none;
+    }
+    header > * { pointer-events: all; }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem; font-weight: 800;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .logo-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent); box-shadow: 0 0 8px var(--accent);
+      animation: pulse 2.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100%{ opacity:1; transform:scale(1); }
+      50%    { opacity:0.4; transform:scale(0.75); }
+    }
+
+    .header-actions { display: flex; gap: 8px; }
+
+    .btn-header {
+      display: flex; align-items: center; gap: 6px;
+      padding: 8px 15px;
+      border: 1px solid rgba(255,255,255,0.08); border-radius: 999px;
+      background: rgba(14,16,24,0.88); color: var(--blanc-2);
+      font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    }
+    .btn-header:hover {
+      border-color: var(--accent); color: var(--accent);
+      background: rgba(91,127,255,0.12);
+    }
+    .badge {
+      background: var(--accent); color: white;
+      font-size: 0.68rem; font-weight: 700;
+      padding: 1px 6px; border-radius: 999px; display: none;
+    }
+    .badge.on { display: inline-block; }
+
+    /* ── Zoom custom ── */
+    .zoom-ctrl {
+      position: fixed; bottom: 88px; right: 18px; z-index: 400;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .zoom-btn {
+      width: 38px; height: 38px;
+      background: rgba(14,16,24,0.9);
+      border: 1px solid rgba(255,255,255,0.08); border-radius: 10px;
+      color: var(--blanc-2); font-size: 1.2rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.15s; backdrop-filter: blur(10px);
+    }
+    .zoom-btn:hover { background: rgba(91,127,255,0.2); border-color: var(--accent); color: var(--accent); }
+
+    /* ── Indicateur zoom ── */
+    #zoom-info {
+      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+      z-index: 400; display: flex; align-items: center; gap: 7px;
+      padding: 6px 16px;
+      background: rgba(14,16,24,0.88); border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 999px; font-size: 0.73rem; color: var(--gris-clair);
+      backdrop-filter: blur(12px); pointer-events: none;
+    }
+    #zoom-label { color: var(--accent); font-weight: 600; }
+
+    /* ── Bannière confidentialité ── */
+    #banner {
+      position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%);
+      z-index: 600; display: flex; align-items: center; gap: 12px;
+      padding: 11px 18px;
+      background: rgba(14,16,24,0.97); border: 1px solid rgba(82,232,158,0.3);
+      border-radius: var(--rayon); font-size: 0.79rem; color: var(--blanc-2);
+      box-shadow: var(--ombre); max-width: 480px; width: 92%;
+      animation: slideUp 0.4s cubic-bezier(0.22,1,0.36,1);
+      backdrop-filter: blur(16px);
+    }
+    #banner strong { color: var(--vert); }
+    #banner button { background:none; border:none; color:var(--gris-clair); cursor:pointer; font-size:1rem; opacity:0.7; }
+    #banner button:hover { opacity:1; }
+
+    /* ── Marqueur personnalisé ── */
+    .marqueur {
+      display: flex; flex-direction: column; align-items: center;
+      cursor: pointer; filter: drop-shadow(0 3px 7px rgba(0,0,0,0.75));
+      transition: transform 0.2s;
+    }
+    .marqueur:hover { transform: scale(1.28) translateY(-3px); }
+    .marqueur-tete {
+      width: 34px; height: 34px;
+      background: var(--accent); border: 2.5px solid white;
+      border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 12px rgba(91,127,255,0.5);
+    }
+    .marqueur-tete.fav { background: var(--rouge); box-shadow: 0 3px 12px rgba(255,107,107,0.5); }
+    .marqueur-tete span { transform: rotate(45deg); font-size: 13px; }
+    .marqueur-nom {
+      margin-top: 3px; background: rgba(7,8,13,0.9);
+      border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;
+      padding: 2px 8px; font-size: 0.68rem; font-weight: 500;
+      color: var(--blanc); white-space: nowrap;
+      max-width: 110px; overflow: hidden; text-overflow: ellipsis;
+      backdrop-filter: blur(8px);
+    }
+
+    /* ── Popups ── */
+    .overlay {
+      position: fixed; inset: 0; z-index: 700;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(7,8,13,0.72); backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px); animation: fadeIn 0.18s ease;
+    }
+    .overlay.hidden { display: none; }
+
+    .boite {
+      background: var(--noir-2); border: 1px solid var(--gris-2);
+      border-radius: 20px; padding: 28px; width: 92%; max-width: 400px;
+      box-shadow: var(--ombre); position: relative;
+      animation: popIn 0.28s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    .boite.large { max-width: 500px; max-height: 88vh; overflow-y: auto; padding: 24px; }
+    .boite::-webkit-scrollbar { width: 3px; }
+    .boite::-webkit-scrollbar-thumb { background: var(--gris-2); border-radius: 2px; }
+
+    .boite h3 {
+      font-family: 'Syne', sans-serif; font-size: 1.2rem;
+      font-weight: 700; margin-bottom: 6px;
+    }
+
+    #p-adresse { font-size: 0.8rem; color: var(--blanc-2); font-style: italic; margin-bottom: 3px; }
+    #p-coords  { font-size: 0.71rem; color: var(--gris-clair); margin-bottom: 22px; }
+
+    .row-btn { display: flex; gap: 9px; justify-content: flex-end; }
+
+    .btn-x {
+      position: absolute; top: 14px; right: 14px;
+      background: var(--gris); border: none; color: var(--blanc-2);
+      width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+      font-size: 0.8rem; display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+    }
+    .btn-x:hover { background: var(--rouge); color: white; }
+
+    .btn-ok {
+      padding: 10px 20px; background: var(--accent); border: none;
+      border-radius: 10px; color: white;
+      font-family: 'DM Sans', sans-serif; font-size: 0.88rem; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+      box-shadow: 0 4px 16px rgba(91,127,255,0.3);
+    }
+    .btn-ok:hover { opacity: 0.86; transform: translateY(-1px); }
+    .btn-ok.full { width: 100%; margin-top: 16px; padding: 13px; }
+
+    .btn-non {
+      padding: 10px 18px; background: var(--gris); border: none;
+      border-radius: 10px; color: var(--blanc-2);
+      font-family: 'DM Sans', sans-serif; font-size: 0.88rem;
+      cursor: pointer; transition: background 0.2s;
+    }
+    .btn-non:hover { background: var(--gris-2); }
+
+    .btn-del {
+      width: 100%; margin-top: 14px; padding: 10px;
+      background: none; border: 1px solid rgba(255,107,107,0.4);
+      border-radius: 10px; color: var(--rouge);
+      font-family: 'DM Sans', sans-serif; font-size: 0.82rem;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .btn-del:hover { background: rgba(255,107,107,0.1); border-color: var(--rouge); }
+
+    /* ── Formulaire ── */
+    .lbl {
+      display: block; font-size: 0.71rem; font-weight: 600;
+      color: var(--gris-clair); text-transform: uppercase;
+      letter-spacing: 0.1em; margin: 17px 0 6px;
+    }
+    .inp {
+      width: 100%; padding: 11px 13px;
+      background: var(--noir-3); border: 1px solid var(--gris-2);
+      border-radius: 10px; color: var(--blanc);
+      font-family: 'DM Sans', sans-serif; font-size: 0.9rem;
+      outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .inp:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .inp::placeholder { color: #383c55; }
+
+    .upload-z {
+      border: 2px dashed var(--gris-2); border-radius: 12px;
+      padding: 20px; text-align: center; cursor: pointer; transition: all 0.2s;
+    }
+    .upload-z:hover { border-color: var(--accent); background: rgba(91,127,255,0.05); }
+    .upload-z .ic { font-size: 1.8rem; margin-bottom: 4px; }
+    .upload-z p { font-size: 0.78rem; color: var(--gris-clair); }
+
+    #prev-photos { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+    #prev-photos img {
+      width: 66px; height: 66px; object-fit: cover;
+      border-radius: 8px; border: 1px solid var(--gris-2); cursor: pointer;
+    }
+
+    .lbl-fav {
+      display: flex !important; align-items: center; gap: 9px;
+      cursor: pointer; margin-top: 15px !important;
+      text-transform: none !important; letter-spacing: 0 !important;
+      font-size: 0.88rem !important; color: var(--blanc-2) !important;
+    }
+    .lbl-fav input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+    /* ── Détail ── */
+    .det-top {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      margin-bottom: 5px; padding-right: 26px;
+    }
+    .det-top h3 { flex: 1; }
+
+    #btn-fav {
+      background: none; border: 1px solid var(--gris-2); border-radius: 50%;
+      width: 31px; height: 31px; font-size: 1rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s; flex-shrink: 0; margin-top: 2px;
+    }
+    #btn-fav:hover, #btn-fav.on { background: rgba(255,107,107,0.15); border-color: var(--rouge); }
+
+    #d-adresse { font-size: 0.77rem; color: var(--gris-clair); margin-bottom: 3px; font-style: italic; }
+    #d-chanson { font-size: 0.84rem; color: var(--gris-clair); margin-bottom: 4px; }
+    #d-date    { font-size: 0.71rem; color: var(--gris-clair); margin-bottom: 14px; }
+
+    .grille {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+      gap: 7px; margin-bottom: 8px;
+    }
+    .grille img {
+      width: 100%; aspect-ratio: 1; object-fit: cover;
+      border-radius: 9px; border: 1px solid var(--gris);
+      cursor: pointer; transition: transform 0.2s;
+    }
+    .grille img:hover { transform: scale(1.04); }
+
+    /* ── Panneau ── */
+    .panneau {
+      position: fixed; top: 0; right: 0; width: 305px; height: 100vh;
+      z-index: 600; background: rgba(10,12,18,0.97);
+      border-left: 1px solid var(--gris);
+      display: flex; flex-direction: column;
+      animation: slideLeft 0.3s cubic-bezier(0.22,1,0.36,1);
+      box-shadow: -10px 0 50px rgba(0,0,0,0.5);
+    }
+    .panneau.hidden { display: none; }
+
+    .pan-top {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 17px 16px 13px; border-bottom: 1px solid var(--gris); flex-shrink: 0;
+    }
+    .pan-top h3 { font-family: 'Syne', sans-serif; font-size: 1rem; font-weight: 700; }
+    .pan-top button {
+      background: var(--gris); border: none; color: var(--blanc-2);
+      width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+      font-size: 0.78rem; transition: background 0.2s;
+    }
+    .pan-top button:hover { background: var(--rouge); color: white; }
+
+    .pan-corps { flex: 1; overflow-y: auto; padding: 9px; }
+    .pan-corps::-webkit-scrollbar { width: 3px; }
+    .pan-corps::-webkit-scrollbar-thumb { background: var(--gris); border-radius: 2px; }
+
+    .lieu-card {
+      padding: 12px; border-radius: 11px; border: 1px solid var(--gris);
+      margin-bottom: 7px; cursor: pointer; transition: all 0.18s; background: var(--noir-3);
+    }
+    .lieu-card:hover { background: rgba(91,127,255,0.07); border-color: var(--accent); }
+    .lc-nom { font-weight: 500; font-size: 0.87rem; margin-bottom: 2px; }
+    .lc-sub { font-size: 0.71rem; color: var(--gris-clair); }
+    .lc-fav { font-size: 0.67rem; color: var(--rouge); margin-top: 2px; }
+
+    .vide {
+      text-align: center; padding: 38px 14px;
+      color: var(--gris-clair); font-size: 0.8rem; line-height: 2;
+    }
+    .vide .vi { font-size: 2rem; margin-bottom: 6px; }
+
+    /* ── Animations ── */
+    @keyframes fadeIn    { from{opacity:0} to{opacity:1} }
+    @keyframes popIn     { from{opacity:0;transform:scale(0.86)} to{opacity:1;transform:scale(1)} }
+    @keyframes slideLeft { from{transform:translateX(100%)} to{transform:translateX(0)} }
+    @keyframes slideUp   {
+      from{opacity:0;transform:translateX(-50%) translateY(18px)}
+      to  {opacity:1;transform:translateX(-50%) translateY(0)}
+    }
+    @keyframes fadeInUp  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+    /* ── Mobile ── */
+    @media (max-width: 560px) {
+      .panneau { width: 100vw; }
+      .boite.large { max-width: 96vw; padding: 18px; }
+      .btn-header span:not(.badge) { display: none; }
+      .btn-header { padding: 8px 11px; }
+    }
+  </style>
+
+</head>
+<body>
+
+  <!-- CARTE -->
+
+  <div id="map"></div>
+
+  <!-- EN-TÊTE -->
+
+  <header>
+    <div class="logo"><div class="logo-dot"></div>Mon Globe</div>
+    <div class="header-actions">
+      <button class="btn-header" id="btn-favoris">
+        ♡ <span>Favoris</span><span class="badge" id="b-fav">0</span>
+      </button>
+      <button class="btn-header" id="btn-liste">
+        ☰ <span>Mes lieux</span><span class="badge" id="b-tot">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTRÔLES ZOOM -->
+
+  <div class="zoom-ctrl">
+    <button class="zoom-btn" id="z-in">+</button>
+    <button class="zoom-btn" id="z-out">−</button>
+  </div>
+
+  <!-- INDICATEUR ZOOM -->
+
+  <div id="zoom-info">🔍 <span id="zoom-label">Monde</span></div>
+
+  <!-- BANNIÈRE CONFIDENTIALITÉ -->
+
+  <div id="banner" class="hidden">
+    <span>🔒 Tes données sont <strong>uniquement sur ton appareil</strong> — rien n'est envoyé en ligne.</span>
+    <button onclick="fermerBanner()">✕</button>
+  </div>
+
+  <!-- POPUP : Confirmer ajout -->
+
+  <div id="pop-confirm" class="overlay hidden">
+    <div class="boite">
+      <h3>📍 Ajouter ici ?</h3>
+      <p id="p-adresse">Recherche de l'adresse…</p>
+      <p id="p-coords"></p>
+      <div class="row-btn">
+        <button class="btn-non" onclick="annuler()">Annuler</button>
+        <button class="btn-ok"  onclick="ouvrirForm()">Ajouter ce lieu ✦</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- POPUP : Formulaire ajout -->
+
+  <div id="pop-form" class="overlay hidden">
+    <div class="boite large">
+      <button class="btn-x" onclick="fermerForm()">✕</button>
+      <h3>✦ Nouveau lieu</h3>
+      <label class="lbl">Nom du lieu</label>
+      <input class="inp" type="text" id="i-nom" placeholder="Ex : Plage de Biarritz…" />
+      <label class="lbl">Chanson souvenir</label>
+      <input class="inp" type="text" id="i-chanson" placeholder="Ex : La Mer — Charles Trénet…" />
+      <label class="lbl">Photos</label>
+      <div class="upload-z" onclick="document.getElementById('i-photos').click()">
+        <div class="ic">📸</div>
+        <p>Appuie pour ajouter des photos</p>
+        <input type="file" id="i-photos" accept="image/*" multiple hidden />
+      </div>
+      <div id="prev-photos"></div>
+      <label class="lbl lbl-fav">
+        <input type="checkbox" id="i-fav" />
+        <span>⭐ Ajouter aux favoris</span>
+      </label>
+      <button class="btn-ok full" onclick="sauvegarder()">💾 Sauvegarder ce lieu</button>
+    </div>
+  </div>
+
+  <!-- POPUP : Détail lieu -->
+
+  <div id="pop-detail" class="overlay hidden">
+    <div class="boite large">
+      <button class="btn-x" onclick="fermerDetail()">✕</button>
+      <div class="det-top">
+        <h3 id="d-nom"></h3>
+        <button id="btn-fav" onclick="toggleFav()">♡</button>
+      </div>
+      <p id="d-adresse"></p>
+      <p id="d-chanson"></p>
+      <p id="d-date"></p>
+      <div id="d-photos" class="grille"></div>
+      <button class="btn-del" onclick="supprimerLieu()">🗑 Supprimer ce lieu</button>
+    </div>
+  </div>
+
+  <!-- PANNEAU LATÉRAL -->
+
+  <div id="panneau" class="panneau hidden">
+    <div class="pan-top">
+      <h3 id="pan-titre">📋 Mes lieux</h3>
+      <button onclick="fermerPanneau()">✕</button>
+    </div>
+    <div class="pan-corps" id="pan-corps"></div>
+  </div>
+
+  <script>
+  /* ══════════════════════════════════════════════════════
+     MON GLOBE PERSONNEL
+     Carte  : Leaflet.js + OpenStreetMap (gratuit, sans clé)
+     Données: localStorage — 100% privé, rien sur internet
+  ══════════════════════════════════════════════════════ */
+
+  const CLE = 'monGlobe_v2';
+
+  // ── Données ──
+  function charger() {
+    try { return JSON.parse(localStorage.getItem(CLE)) || []; }
+    catch { return []; }
+  }
+  function enregistrer(lieux) {
+    try { localStorage.setItem(CLE, JSON.stringify(lieux)); }
+    catch(e) {
+      if (e.name === 'QuotaExceededError')
+        alert('⚠️ Stockage plein ! Supprime des lieux avec beaucoup de photos.');
+    }
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+
+  // ── État global ──
+  let map, marqueurs = {}, enCours = null, lieuOuvert = null, photosTemp = [];
+
+  // ── Initialisation de la carte ──
+  function initCarte() {
+    map = L.map('map', {
+      center: [20, 0], zoom: 3,
+      zoomControl: false, minZoom: 2, maxZoom: 19
+    });
+
+    // Tuiles CartoDB Dark Matter : carte sombre, détails jusqu'aux bâtiments
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd', maxZoom: 19
+    }).addTo(map);
+
+    map.on('click', e => gererClic(e.latlng.lat, e.latlng.lng));
+    map.on('zoomend', majZoomLabel);
+    majZoomLabel();
+
+    // Charger les marqueurs existants
+    charger().forEach(l => ajouterMarqueur(l));
+
+    document.getElementById('z-in') .addEventListener('click', () => map.zoomIn());
+    document.getElementById('z-out').addEventListener('click', () => map.zoomOut());
+  }
+
+  function majZoomLabel() {
+    const z = map.getZoom();
+    let txt;
+    if      (z <= 3)  txt = '🌍 Monde entier';
+    else if (z <= 5)  txt = '🗺 Continents';
+    else if (z <= 7)  txt = '🌐 Pays';
+    else if (z <= 10) txt = '🏙 Villes';
+    else if (z <= 13) txt = '🏘 Quartiers';
+    else if (z <= 15) txt = '🛣 Rues';
+    else              txt = '🏠 Bâtiments';
+    document.getElementById('zoom-label').textContent = txt;
+  }
+
+  // ── Marqueurs ──
+  function ajouterMarqueur(lieu) {
+    if (marqueurs[lieu.id]) map.removeLayer(marqueurs[lieu.id]);
+
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="marqueur">
+               <div class="marqueur-tete ${lieu.favori ? 'fav' : ''}">
+                 <span>${lieu.favori ? '❤' : '📍'}</span>
+               </div>
+               <div class="marqueur-nom">${lieu.nom}</div>
+             </div>`,
+      iconSize: [40, 56], iconAnchor: [20, 50]
+    });
+
+    const m = L.marker([lieu.lat, lieu.lng], { icon, title: lieu.nom }).addTo(map);
+    m.on('click', e => { L.DomEvent.stopPropagation(e); ouvrirDetail(lieu.id); });
+    marqueurs[lieu.id] = m;
+  }
+
+  function supprimerMarqueur(id) {
+    if (marqueurs[id]) { map.removeLayer(marqueurs[id]); delete marqueurs[id]; }
+  }
+
+  // ── Géocodage inverse (coordonnées → adresse lisible) ──
+  async function getAdresse(lat, lng) {
+    try {
+      const r = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+        { headers: { 'Accept-Language': 'fr' } }
+      );
+      const d = await r.json();
+      return d.display_name || null;
+    } catch { return null; }
+  }
+
+  // ── Clic sur la carte ──
+  async function gererClic(lat, lng) {
+    enCours = { lat, lng };
+    document.getElementById('p-adresse').textContent = 'Recherche de l\'adresse…';
+    document.getElementById('p-coords').textContent  = `${lat.toFixed(5)}°, ${lng.toFixed(5)}°`;
+    document.getElementById('pop-confirm').classList.remove('hidden');
+    const adresse = await getAdresse(lat, lng);
+    document.getElementById('p-adresse').textContent = adresse || 'Adresse introuvable';
+  }
+
+  function annuler() {
+    document.getElementById('pop-confirm').classList.add('hidden');
+    enCours = null;
+  }
+
+  // ── Formulaire ──
+  function ouvrirForm() {
+    document.getElementById('pop-confirm').classList.add('hidden');
+    document.getElementById('i-nom').value    = '';
+    document.getElementById('i-chanson').value= '';
+    document.getElementById('i-fav').checked  = false;
+    document.getElementById('prev-photos').innerHTML = '';
+    photosTemp = [];
+    document.getElementById('pop-form').classList.remove('hidden');
+    setTimeout(() => document.getElementById('i-nom').focus(), 80);
+  }
+
+  function fermerForm() {
+    document.getElementById('pop-form').classList.add('hidden');
+    enCours = null; photosTemp = [];
+  }
+
+  document.getElementById('i-photos').addEventListener('change', function(e) {
+    Array.from(e.target.files).forEach(f => {
+      const r = new FileReader();
+      r.onload = ev => {
+        photosTemp.push(ev.target.result);
+        const img = document.createElement('img');
+        img.src = ev.target.result;
+        img.addEventListener('click', () => pleinEcran(ev.target.result));
+        document.getElementById('prev-photos').appendChild(img);
+      };
+      r.readAsDataURL(f);
+    });
+  });
+
+  function sauvegarder() {
+    const nom = document.getElementById('i-nom').value.trim();
+    if (!nom)    { alert('📝 Donne un nom à ce lieu !'); return; }
+    if (!enCours){ alert('❌ Coordonnées manquantes.');   return; }
+
+    const adresse = document.getElementById('p-adresse').textContent;
+    const lieu = {
+      id:      uid(),
+      nom,
+      chanson: document.getElementById('i-chanson').value.trim(),
+      favori:  document.getElementById('i-fav').checked,
+      lat:     enCours.lat,
+      lng:     enCours.lng,
+      adresse: adresse !== 'Recherche de l\'adresse…' ? adresse : '',
+      photos:  [...photosTemp],
+      date:    new Date().toLocaleDateString('fr-FR')
+    };
+
+    const lieux = charger();
+    lieux.push(lieu);
+    enregistrer(lieux);
+    ajouterMarqueur(lieu);
+    fermerForm();
+    majCompteurs();
+    toast(`✅ "${nom}" sauvegardé !`);
+  }
+
+  // ── Détail ──
+  function ouvrirDetail(id) {
+    const lieu = charger().find(l => l.id === id);
+    if (!lieu) return;
+    lieuOuvert = id;
+
+    document.getElementById('d-nom').textContent     = lieu.nom;
+    document.getElementById('d-adresse').textContent = lieu.adresse || '';
+    document.getElementById('d-chanson').textContent = lieu.chanson ? `🎵 ${lieu.chanson}` : '🎵 Aucune chanson';
+    document.getElementById('d-date').textContent    = `📅 ${lieu.date || '—'}`;
+
+    const bf = document.getElementById('btn-fav');
+    bf.textContent = lieu.favori ? '❤️' : '♡';
+    bf.classList.toggle('on', lieu.favori);
+
+    const div = document.getElementById('d-photos');
+    div.innerHTML = '';
+    if (lieu.photos && lieu.photos.length) {
+      lieu.photos.forEach(s => {
+        const img = document.createElement('img');
+        img.src = s; img.alt = lieu.nom;
+        img.addEventListener('click', () => pleinEcran(s));
+        div.appendChild(img);
+      });
+    } else {
+      div.innerHTML = `<p style="color:var(--gris-clair);font-size:0.78rem;grid-column:1/-1">Aucune photo.</p>`;
+    }
+
+    document.getElementById('pop-detail').classList.remove('hidden');
+  }
+
+  function fermerDetail() {
+    document.getElementById('pop-detail').classList.add('hidden');
+    lieuOuvert = null;
+  }
+
+  function toggleFav() {
+    if (!lieuOuvert) return;
+    const lieux = charger();
+    const idx   = lieux.findIndex(l => l.id === lieuOuvert);
+    if (idx < 0) return;
+    lieux[idx].favori = !lieux[idx].favori;
+    enregistrer(lieux);
+    const bf = document.getElementById('btn-fav');
+    bf.textContent = lieux[idx].favori ? '❤️' : '♡';
+    bf.classList.toggle('on', lieux[idx].favori);
+    ajouterMarqueur(lieux[idx]);
+    majCompteurs();
+    toast(lieux[idx].favori ? '❤️ Ajouté aux favoris' : '🤍 Retiré des favoris');
+  }
+
+  function supprimerLieu() {
+    if (!lieuOuvert) return;
+    const lieux = charger();
+    const lieu  = lieux.find(l => l.id === lieuOuvert);
+    if (!lieu || !confirm(`Supprimer "${lieu.nom}" ?`)) return;
+    enregistrer(lieux.filter(l => l.id !== lieuOuvert));
+    supprimerMarqueur(lieuOuvert);
+    fermerDetail();
+    majCompteurs();
+    toast('🗑 Lieu supprimé');
+  }
+
+  // ── Panneau ──
+  function ouvrirListe() {
+    document.getElementById('pan-titre').textContent = '📋 Mes lieux';
+    remplirPanneau(charger());
+  }
+  function ouvrirFavoris() {
+    document.getElementById('pan-titre').textContent = '❤️ Mes favoris';
+    remplirPanneau(charger().filter(l => l.favori));
+  }
+
+  function remplirPanneau(lieux) {
+    const corps = document.getElementById('pan-corps');
+    corps.innerHTML = '';
+    if (!lieux.length) {
+      corps.innerHTML = `<div class="vide"><div class="vi">🗺</div><strong>Aucun lieu</strong><br>Clique sur la carte pour en ajouter !</div>`;
+    } else {
+      lieux.forEach(l => {
+        const c = document.createElement('div');
+        c.className = 'lieu-card';
+        c.innerHTML = `
+          <div class="lc-nom">${l.nom}</div>
+          ${l.chanson ? `<div class="lc-sub">🎵 ${l.chanson}</div>` : ''}
+          ${l.favori  ? `<div class="lc-fav">❤️ Favori</div>` : ''}
+          <div class="lc-sub" style="margin-top:2px">📅 ${l.date || '—'}</div>`;
+        c.addEventListener('click', () => {
+          fermerPanneau();
+          // Voler vers le lieu sur la carte
+          map.flyTo([l.lat, l.lng], Math.max(map.getZoom(), 15), { duration: 1.5 });
+          setTimeout(() => ouvrirDetail(l.id), 1600);
+        });
+        corps.appendChild(c);
+      });
+    }
+    document.getElementById('panneau').classList.remove('hidden');
+  }
+
+  function fermerPanneau() {
+    document.getElementById('panneau').classList.add('hidden');
+  }
+
+  // ── Compteurs ──
+  function majCompteurs() {
+    const lieux = charger();
+    const nF = lieux.filter(l => l.favori).length;
+    const nT = lieux.length;
+    const bF = document.getElementById('b-fav');
+    const bT = document.getElementById('b-tot');
+    bF.textContent = nF; bT.textContent = nT;
+    bF.classList.toggle('on', nF > 0);
+    bT.classList.toggle('on', nT > 0);
+  }
+
+  // ── Photo plein écran ──
+  function pleinEcran(src) {
+    const o = document.createElement('div');
+    o.style.cssText = `
+      position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.95);
+      display:flex;align-items:center;justify-content:center;
+      cursor:zoom-out;animation:fadeIn 0.2s ease;`;
+    const img = document.createElement('img');
+    img.src = src;
+    img.style.cssText = `max-width:92vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 80px rgba(0,0,0,0.8);`;
+    o.appendChild(img);
+    o.addEventListener('click', () => document.body.removeChild(o));
+    document.body.appendChild(o);
+  }
+
+  // ── Toast ──
+  function toast(msg) {
+    const old = document.getElementById('_t');
+    if (old) old.remove();
+    const t = document.createElement('div');
+    t.id = '_t'; t.textContent = msg;
+    t.style.cssText = `
+      position:fixed;bottom:70px;left:50%;transform:translateX(-50%);
+      background:rgba(14,16,24,0.97);border:1px solid var(--gris-2);
+      color:var(--blanc);padding:9px 20px;border-radius:999px;
+      font-size:0.8rem;z-index:800;pointer-events:none;
+      box-shadow:0 6px 24px rgba(0,0,0,0.5);animation:fadeInUp 0.25s ease;`;
+    document.body.appendChild(t);
+    setTimeout(() => { if(t.parentNode) t.remove(); }, 2600);
+  }
+
+  // ── Bannière ──
+  function fermerBanner() {
+    document.getElementById('banner').classList.add('hidden');
+    localStorage.setItem('monGlobe_banner', '1');
+  }
+
+  // ── Échap ──
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    annuler(); fermerForm(); fermerDetail(); fermerPanneau();
+  });
+
+  // ── Boutons header ──
+  document.getElementById('btn-favoris').addEventListener('click', ouvrirFavoris);
+  document.getElementById('btn-liste').addEventListener('click', ouvrirListe);
+
+  // ── Démarrage ──
+  window.addEventListener('load', () => {
+    initCarte();
+    majCompteurs();
+    if (!localStorage.getItem('monGlobe_banner'))
+      document.getElementById('banner').classList.remove('hidden');
+  });
+  </script>
+
+</body>
+</html>
